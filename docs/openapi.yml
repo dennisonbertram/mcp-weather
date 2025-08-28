@@ -1,0 +1,678 @@
+openapi: 3.0.3
+info:
+  title: OpenWeatherMap MCP Server API
+  description: |
+    REST API for the OpenWeatherMap Model Context Protocol (MCP) Server.
+    
+    This server provides comprehensive weather data including current conditions, 
+    forecasts, air quality, and geocoding services through a JSON-RPC 2.0 interface 
+    over HTTP transport.
+    
+    ## Features
+    - Current weather data for any location
+    - 5-day weather forecasts with 3-hour intervals
+    - Air quality monitoring and forecasts
+    - Geocoding and reverse geocoding
+    - Historical weather data (One Call API)
+    - Real-time updates via Server-Sent Events
+    
+    ## Authentication
+    No authentication required for the MCP API endpoints. However, the underlying
+    OpenWeatherMap API requires a valid API key configured on the server.
+    
+    ## Rate Limits
+    - 60 requests per minute per session
+    - Automatic queueing and retry for rate-limited requests
+    
+    ## Session Management
+    Each client should provide a unique `mcp-session-id` header to maintain
+    session state and enable proper rate limiting.
+    
+  version: 1.0.0
+  contact:
+    name: MCP Weather Server
+    url: https://github.com/your-org/mcp-weather
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server (HTTP)
+  - url: http://localhost:3001
+    description: Local development server (SSE)
+  - url: https://weather-api.yourdomain.com
+    description: Production server
+
+paths:
+  /health:
+    get:
+      summary: Health Check
+      description: Check server health and status
+      operationId: healthCheck
+      tags:
+        - System
+      responses:
+        '200':
+          description: Server is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy]
+                  transport:
+                    type: string
+                    enum: [http, sse]
+                  uptime:
+                    type: number
+                    description: Server uptime in milliseconds
+                  config:
+                    type: object
+                    properties:
+                      port:
+                        type: number
+                      host:
+                        type: string
+                      maxSessions:
+                        type: number
+                example:
+                  status: healthy
+                  transport: http
+                  uptime: 1234567
+                  config:
+                    port: 3000
+                    host: "0.0.0.0"
+                    maxSessions: 100
+
+  /mcp:
+    post:
+      summary: MCP JSON-RPC Request
+      description: |
+        Send JSON-RPC 2.0 requests to the MCP server. Supports all MCP methods
+        including tools/list, tools/call, resources/list, and resources/read.
+      operationId: mcpRequest
+      tags:
+        - MCP
+      parameters:
+        - name: mcp-session-id
+          in: header
+          description: Unique session identifier
+          required: false
+          schema:
+            type: string
+            example: "session-12345-abcde"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonRpcRequest'
+            examples:
+              listTools:
+                summary: List available tools
+                value:
+                  jsonrpc: "2.0"
+                  method: "tools/list"
+                  id: 1
+              getCurrentWeather:
+                summary: Get current weather
+                value:
+                  jsonrpc: "2.0"
+                  method: "tools/call"
+                  params:
+                    name: "get_current_weather"
+                    arguments:
+                      location: "London"
+                  id: 2
+              getForecast:
+                summary: Get weather forecast
+                value:
+                  jsonrpc: "2.0"
+                  method: "tools/call"
+                  params:
+                    name: "get_5day_forecast"
+                    arguments:
+                      location: "Tokyo"
+                  id: 3
+      responses:
+        '200':
+          description: Successful JSON-RPC response
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/JsonRpcSuccessResponse'
+                  - $ref: '#/components/schemas/JsonRpcErrorResponse'
+              examples:
+                toolsList:
+                  summary: Tools list response
+                  value:
+                    jsonrpc: "2.0"
+                    id: 1
+                    result:
+                      tools:
+                        - name: "get_current_weather"
+                          description: "Get current weather for any location"
+                          inputSchema:
+                            type: "object"
+                            properties:
+                              location:
+                                type: "string"
+                            required: ["location"]
+                weatherData:
+                  summary: Weather data response
+                  value:
+                    jsonrpc: "2.0"
+                    id: 2
+                    result:
+                      location: "London, GB"
+                      temperature:
+                        current: 20.1
+                        feels_like: 19.8
+                        min: 18.2
+                        max: 22.4
+                        unit: "celsius"
+                      condition:
+                        main: "Rain"
+                        description: "light rain"
+                        icon: "10d"
+                errorResponse:
+                  summary: Error response
+                  value:
+                    jsonrpc: "2.0"
+                    id: 1
+                    error:
+                      code: -32602
+                      message: "Invalid params"
+                      data: "Location parameter is required"
+        '400':
+          description: Bad request (invalid JSON-RPC)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcErrorResponse'
+
+    get:
+      summary: Server-Sent Events Stream
+      description: |
+        Establish a Server-Sent Events connection for real-time updates.
+        This endpoint provides a streaming connection that can receive
+        real-time weather updates and responses to requests.
+      operationId: sseStream
+      tags:
+        - SSE
+      parameters:
+        - name: mcp-session-id
+          in: header
+          description: Unique session identifier
+          required: false
+          schema:
+            type: string
+            example: "session-12345-abcde"
+      responses:
+        '200':
+          description: SSE stream established
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Server-Sent Events stream
+              example: |
+                data: {"jsonrpc":"2.0","id":1,"result":{"status":"connected"}}
+                
+                data: {"jsonrpc":"2.0","id":2,"result":{"location":"London","temperature":{"current":20.1}}}
+
+    delete:
+      summary: Terminate Session
+      description: |
+        Terminate the current MCP session and clean up resources.
+        This will close any active connections and remove session data.
+      operationId: terminateSession
+      tags:
+        - MCP
+      parameters:
+        - name: mcp-session-id
+          in: header
+          description: Session identifier to terminate
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Session terminated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Session terminated"
+        '404':
+          description: Session not found
+
+  /sessions:
+    get:
+      summary: Session Information
+      description: |
+        Get information about active sessions (debug endpoint).
+        This endpoint provides metadata about session management.
+      operationId: getSessionInfo
+      tags:
+        - Debug
+      responses:
+        '200':
+          description: Session information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  config:
+                    type: object
+                    properties:
+                      maxSessions:
+                        type: number
+                      sessionTimeout:
+                        type: number
+                example:
+                  message: "Sessions are managed internally by StreamableHTTPServerTransport"
+                  config:
+                    maxSessions: 100
+                    sessionTimeout: 3600000
+
+components:
+  schemas:
+    JsonRpcRequest:
+      type: object
+      required:
+        - jsonrpc
+        - method
+        - id
+      properties:
+        jsonrpc:
+          type: string
+          enum: ["2.0"]
+          description: JSON-RPC version
+        method:
+          type: string
+          description: Method name
+          enum:
+            - "initialize"
+            - "tools/list"
+            - "tools/call"
+            - "resources/list"
+            - "resources/read"
+        params:
+          oneOf:
+            - $ref: '#/components/schemas/ToolCallParams'
+            - $ref: '#/components/schemas/ResourceReadParams'
+            - type: object
+          description: Method parameters
+        id:
+          oneOf:
+            - type: string
+            - type: number
+          description: Request identifier
+
+    ToolCallParams:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          description: Tool name
+          enum:
+            - "get_current_weather"
+            - "get_weather_by_coordinates"
+            - "get_5day_forecast"
+            - "get_hourly_forecast"
+            - "get_forecast_summary"
+            - "geocode_location"
+            - "reverse_geocode"
+            - "search_cities"
+            - "get_air_pollution"
+            - "get_air_pollution_forecast"
+            - "get_air_pollution_history"
+            - "get_onecall_weather"
+            - "get_weather_timemachine"
+            - "get_weather_day_summary"
+        arguments:
+          type: object
+          description: Tool arguments
+          properties:
+            location:
+              type: string
+              description: Location name (city, country)
+            lat:
+              type: number
+              description: Latitude coordinate
+            lon:
+              type: number
+              description: Longitude coordinate
+            start:
+              type: integer
+              description: Start timestamp (Unix)
+            end:
+              type: integer
+              description: End timestamp (Unix)
+            date:
+              type: string
+              description: Date (YYYY-MM-DD)
+
+    ResourceReadParams:
+      type: object
+      required:
+        - uri
+      properties:
+        uri:
+          type: string
+          description: Resource URI
+          enum:
+            - "weather://parameters"
+            - "weather://conditions"
+            - "weather://languages"
+            - "weather://status"
+
+    JsonRpcSuccessResponse:
+      type: object
+      required:
+        - jsonrpc
+        - id
+        - result
+      properties:
+        jsonrpc:
+          type: string
+          enum: ["2.0"]
+        id:
+          oneOf:
+            - type: string
+            - type: number
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/ToolsListResult'
+            - $ref: '#/components/schemas/WeatherResult'
+            - $ref: '#/components/schemas/ForecastResult'
+            - $ref: '#/components/schemas/AirQualityResult'
+            - $ref: '#/components/schemas/GeocodingResult'
+            - $ref: '#/components/schemas/ResourcesListResult'
+            - $ref: '#/components/schemas/ResourceReadResult'
+
+    JsonRpcErrorResponse:
+      type: object
+      required:
+        - jsonrpc
+        - id
+        - error
+      properties:
+        jsonrpc:
+          type: string
+          enum: ["2.0"]
+        id:
+          oneOf:
+            - type: string
+            - type: number
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: integer
+              description: Error code
+            message:
+              type: string
+              description: Error message
+            data:
+              description: Additional error data
+
+    ToolsListResult:
+      type: object
+      properties:
+        tools:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              description:
+                type: string
+              inputSchema:
+                type: object
+
+    WeatherResult:
+      type: object
+      properties:
+        location:
+          type: string
+          description: Location name
+        coordinates:
+          type: array
+          items:
+            type: number
+          minItems: 2
+          maxItems: 2
+        temperature:
+          type: object
+          properties:
+            current:
+              type: number
+            feels_like:
+              type: number
+            min:
+              type: number
+            max:
+              type: number
+            unit:
+              type: string
+        condition:
+          type: object
+          properties:
+            main:
+              type: string
+            description:
+              type: string
+            icon:
+              type: string
+        wind:
+          type: object
+          properties:
+            speed:
+              type: number
+            direction:
+              type: number
+            unit:
+              type: string
+        humidity:
+          type: number
+        pressure:
+          type: number
+        visibility:
+          type: number
+        uv_index:
+          type: number
+
+    ForecastResult:
+      type: object
+      properties:
+        location:
+          type: string
+        forecast:
+          type: array
+          items:
+            type: object
+            properties:
+              datetime:
+                type: string
+              temperature:
+                type: object
+              condition:
+                type: object
+              precipitation:
+                type: object
+
+    AirQualityResult:
+      type: object
+      properties:
+        location:
+          type: string
+        coordinates:
+          type: array
+          items:
+            type: number
+        air_quality_index:
+          type: number
+        status:
+          type: string
+        pollutants:
+          type: object
+          properties:
+            pm2_5:
+              type: number
+            pm10:
+              type: number
+            o3:
+              type: number
+            no2:
+              type: number
+            so2:
+              type: number
+            co:
+              type: number
+
+    GeocodingResult:
+      type: array
+      items:
+        type: object
+        properties:
+          name:
+            type: string
+          lat:
+            type: number
+          lon:
+            type: number
+          country:
+            type: string
+          state:
+            type: string
+
+    ResourcesListResult:
+      type: object
+      properties:
+        resources:
+          type: array
+          items:
+            type: object
+            properties:
+              uri:
+                type: string
+              name:
+                type: string
+              description:
+                type: string
+              mimeType:
+                type: string
+
+    ResourceReadResult:
+      type: object
+      properties:
+        contents:
+          type: array
+          items:
+            type: object
+            properties:
+              uri:
+                type: string
+              mimeType:
+                type: string
+              text:
+                type: string
+
+  parameters:
+    SessionId:
+      name: mcp-session-id
+      in: header
+      description: Unique session identifier
+      required: false
+      schema:
+        type: string
+        pattern: '^[a-zA-Z0-9\-_]+$'
+        example: "session-12345-abcde"
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/JsonRpcErrorResponse'
+    
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/JsonRpcErrorResponse'
+
+  examples:
+    CurrentWeatherLondon:
+      summary: Current weather for London
+      value:
+        jsonrpc: "2.0"
+        method: "tools/call"
+        params:
+          name: "get_current_weather"
+          arguments:
+            location: "London"
+        id: 1
+
+    ForecastTokyo:
+      summary: 5-day forecast for Tokyo
+      value:
+        jsonrpc: "2.0"
+        method: "tools/call"
+        params:
+          name: "get_5day_forecast"
+          arguments:
+            location: "Tokyo"
+        id: 2
+
+    AirQualityByCoordinates:
+      summary: Air quality by coordinates
+      value:
+        jsonrpc: "2.0"
+        method: "tools/call"
+        params:
+          name: "get_air_pollution"
+          arguments:
+            lat: 51.5074
+            lon: -0.1278
+        id: 3
+
+tags:
+  - name: System
+    description: System and health endpoints
+  - name: MCP
+    description: Model Context Protocol endpoints
+  - name: SSE
+    description: Server-Sent Events endpoints
+  - name: Debug
+    description: Debug and development endpoints
+
+externalDocs:
+  description: OpenWeatherMap MCP Server Documentation
+  url: https://github.com/your-org/mcp-weather/blob/main/README.md

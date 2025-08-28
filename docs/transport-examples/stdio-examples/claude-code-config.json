@@ -1,0 +1,15 @@
+{
+  "mcp": {
+    "servers": {
+      "openweathermap": {
+        "command": "node",
+        "args": ["/absolute/path/to/mcp-weather/dist/index.js"],
+        "env": {
+          "OPENWEATHER_API_KEY": "your_api_key_here",
+          "OPENWEATHER_BASE_URL": "https://api.openweathermap.org/data/2.5",
+          "LOG_LEVEL": "info"
+        }
+      }
+    }
+  }
+}

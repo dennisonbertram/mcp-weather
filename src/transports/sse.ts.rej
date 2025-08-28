@@ -1,0 +1,18 @@
+@@ -163,15 +166,11 @@
+         'Connection': 'keep-alive',
+         'X-Accel-Buffering': 'no', // Disable Nginx buffering
+-        'Access-Control-Allow-Origin': '*'
++        'Access-Control-Allow-Origin': '*',
++        'X-Connection-Id': connectionId
+       });
+       
+-      // Create connection ID
+-      const connectionId = uuidv4();
+       res.write(\`data: {"type":"connection","id":"${connectionId}"}\n\n\`);
+       
+-      // Set connection ID header for client reference
+-      res.setHeader('X-Connection-Id', connectionId);
+-      
+       // Create SSE transport
+       const transport = this.createSseTransport(res);
+ 

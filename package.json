@@ -1,0 +1,78 @@
+{
+  "name": "@mcp/openweathermap-server",
+  "version": "1.0.0",
+  "description": "MCP server for OpenWeatherMap API integration",
+  "main": "dist/index.js",
+  "type": "module",
+  "bin": {
+    "mcp-openweathermap": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "start:stdio": "node dist/index.js --stdio",
+    "start:http": "node dist/index.js --http",
+    "start:sse": "node dist/index.js --sse",
+    "start:http:dev": "node dist/index.js --http --port 3000 --host localhost --debug",
+    "start:sse:dev": "node dist/index.js --sse --port 3001 --host localhost --debug",
+    "dev": "tsx src/index.ts",
+    "dev:http": "tsx src/index.ts --http --debug",
+    "dev:sse": "tsx src/index.ts --sse --debug",
+    "test": "vitest",
+    "test:coverage": "vitest --coverage",
+    "test:unit": "vitest run --reporter=verbose",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:api": "bash scripts/test-api.sh",
+    "test:mcp": "bash scripts/test-mcp.sh",
+    "test:transport": "bash scripts/test-transport.sh",
+    "test:http": "vitest run --testNamePattern=http",
+    "test:sse": "vitest run --testNamePattern=sse",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.17.4",
+    "axios": "1.7.9",
+    "compression": "^1.7.4",
+    "cors": "^2.8.5",
+    "dotenv": "16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.4.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "p-queue": "8.0.1",
+    "uuid": "^11.1.0",
+    "zod": "3.24.1"
+  },
+  "devDependencies": {
+    "@types/compression": "^1.7.5",
+    "@types/cors": "^2.8.19",
+    "@types/eventsource": "^1.1.15",
+    "@types/express": "^5.0.3",
+    "@types/jsonwebtoken": "^9.0.8",
+    "@types/node": "22.10.5",
+    "@types/supertest": "^6.0.2",
+    "@types/uuid": "^10.0.0",
+    "@typescript-eslint/eslint-plugin": "8.19.1",
+    "@typescript-eslint/parser": "8.19.1",
+    "@vitest/coverage-v8": "2.1.8",
+    "eslint": "9.17.0",
+    "eventsource": "^4.0.0",
+    "supertest": "^7.0.0",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "mcp",
+    "modelcontextprotocol",
+    "openweathermap",
+    "weather",
+    "api"
+  ],
+  "author": "",
+  "license": "MIT"
+}
